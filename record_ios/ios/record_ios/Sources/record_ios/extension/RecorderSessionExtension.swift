@@ -22,7 +22,24 @@ extension AudioRecordingDelegate {
     
     if manage {
       do {
-          try audioSession.setCategory(.playAndRecord, options: AVAudioSession.CategoryOptions(config.iosConfig.categoryOptions))
+        // Enhanced session configuration for streaming with proper echo cancellation
+        let options = AVAudioSession.CategoryOptions(config.iosConfig.categoryOptions)
+        
+        if config.echoCancel {
+          // Use voice chat mode for proper acoustic echo cancellation
+          // This prevents speaker audio from being picked up by microphone
+          try audioSession.setCategory(
+            .playAndRecord,
+            mode: .voiceChat,
+            options: options
+          )
+        } else {
+          // Standard configuration for non-echo-cancel scenarios
+          try audioSession.setCategory(
+            .playAndRecord,
+            options: options
+          )
+        }
       } catch {
         throw RecorderError.error(message: "Failed to start recording", details: "setCategory: \(error.localizedDescription)")
       }
@@ -31,6 +48,19 @@ extension AudioRecordingDelegate {
         try audioSession.setActive(true, options: .notifyOthersOnDeactivation) // Must be done before setting channels and others
       } catch {
         throw RecorderError.error(message: "Failed to start recording", details: "setActive: \(error.localizedDescription)")
+      }
+      
+      // Optimize for streaming scenarios with echo cancellation
+      if config.echoCancel {
+        do {
+          // Set preferred sample rate for consistent audio processing
+          try audioSession.setPreferredSampleRate(Double(config.sampleRate))
+          // Optimize buffer duration for real-time processing
+          try audioSession.setPreferredIOBufferDuration(0.01) // 10ms
+        } catch {
+          // Non-fatal: continue if these optimizations fail
+          print("Warning: Failed to apply streaming optimizations: \(error)")
+        }
       }
     }
     
